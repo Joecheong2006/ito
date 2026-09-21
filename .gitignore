@@ -1,0 +1,17 @@
+# Directories
+build/
+
+# Files
+*.DS_Store
+.vscode
+.cache
+
+# vcpkg
+vcpkg_installed/
+.vcpkg/
+vcpkg/
+vcpkg.json
+vcpkg-configuration.json
+
+# Config files
+compile_commands.json
