@@ -1,7 +1,7 @@
-add_library(MTH_LIB STATIC
-    hello.cpp
+add_library(itolib STATIC
+    ThreadPool.cpp
 )
 
-target_include_directories(MTH_LIB PUBLIC 
+target_include_directories(itolib PUBLIC 
     ${CMAKE_SOURCE_DIR}/include
 )
