@@ -2,9 +2,34 @@
     "version": 3,
     "configurePresets": [
         {
+            "name": "base",
+            "hidden": true,
+            "environment": {
+                "BUILD_DIR": "${sourceDir}/build/${presetName}"
+            },
+            "binaryDir": "$env{BUILD_DIR}"
+        },
+        {
+            "name": "base-bin",
+            "hidden": true,
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "$env{BUILD_DIR}/bin"
+            }
+        },
+        {
+            "name": "base-lib",
+            "hidden": true,
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_ARCHIVE_OUTPUT_DIRECTORY": "$env{BUILD_DIR}/lib",
+                "CMAKE_LIBRARY_OUTPUT_DIRECTORY": "$env{BUILD_DIR}/lib"
+            }
+        },
+        {
             "name": "debug",
             "displayName": "Debug Mode",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "inherits": "base-lib",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
             }
@@ -12,15 +37,15 @@
         {
             "name": "dev",
             "displayName": "Development Mode",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "inherits": "base-lib",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
         {
             "name": "release",
             "displayName": "Release Mode",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "inherits": "base-bin",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
             }
@@ -29,7 +54,7 @@
             "name": "compdb",
             "displayName": "Compile DB (Ninja)",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "inherits": "base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "BUILD_BENCH": "ON",
@@ -37,9 +62,9 @@
             }
         },
         {
-            "name": "test-config",
+            "name": "tests",
             "displayName": "Tests Config",
-            "binaryDir": "${sourceDir}/build/tests",
+            "inherits": "base-bin",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "BUILD_TESTING": "ON"
@@ -48,10 +73,11 @@
         {
             "name": "bench",
             "displayName": "Bench Config",
-            "binaryDir": "${sourceDir}/build/bench",
+            "inherits": "base-bin",
             "cacheVariables": {
                 "BUILD_BENCH": "ON",
-                "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_CMAKE}"
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_CXX_STANDARD": "17"
             }
         }
     ],
@@ -76,8 +102,8 @@
         },
         {
             "name": "tests",
-            "displayName": "Build Only Tests",
-            "configurePreset": "test-config",
+            "displayName": "Build Tests",
+            "configurePreset": "tests",
             "targets": ["build_tests"]
         },
         {
@@ -91,7 +117,7 @@
         {
             "name": "tests",
             "displayName": "Run All Tests",
-            "configurePreset": "test-config",
+            "configurePreset": "tests",
             "output": {
               "outputOnFailure": true
             },
