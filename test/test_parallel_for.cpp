@@ -27,10 +27,10 @@ static void check_exactly_once(ThreadPool& pool, std::int64_t begin, std::int64_
     const std::int64_t hi = std::max<std::int64_t>(begin, end) + 100;
     std::vector<std::atomic<int>> hits(static_cast<std::size_t>(hi - lo));   // zero-initialized
 
-    ParallelFor(pool, begin, end, [&](std::int64_t i) {
+    ParallelFor(pool, begin, end, chunk, [&](std::int64_t i) {
         CHECK(i >= lo && i < hi);
         hits[static_cast<std::size_t>(i - lo)].fetch_add(1, std::memory_order_relaxed);
-    }, chunk);
+    });
 
     for (std::int64_t i = lo; i < hi; ++i) {
         int expected = (i >= begin && i < end) ? 1 : 0;
@@ -42,8 +42,8 @@ static void check_exactly_once(ThreadPool& pool, std::int64_t begin, std::int64_
 static void test_fill() {
     ThreadPool pool;
     std::vector<std::int64_t> v(1'000'000, -1);
-    ParallelFor(pool, 0, static_cast<std::int64_t>(v.size()),
-                [&](std::int64_t i) { v[static_cast<std::size_t>(i)] = 2 * i; }, 256);
+    ParallelFor(pool, 0, static_cast<std::int64_t>(v.size()), 256,
+                [&](std::int64_t i) { v[static_cast<std::size_t>(i)] = 2 * i; });
     for (std::size_t i = 0; i < v.size(); ++i) CHECK(v[i] == 2 * static_cast<std::int64_t>(i));
 }
 
@@ -78,7 +78,7 @@ static void test_lifetime_stress() {
     ThreadPool pool(4);
     for (int round = 0; round < 10'000; ++round) {
         std::atomic<int> count{0};
-        ParallelFor(pool, 0, 64, [&](std::int64_t) { count.fetch_add(1, std::memory_order_relaxed); }, 4);
+        ParallelFor(pool, 0, 64, 4, [&](std::int64_t) { count.fetch_add(1, std::memory_order_relaxed); });
         CHECK(count == 64);                    // also proves every call finished before return
     }
 }
@@ -87,8 +87,8 @@ static void test_lifetime_stress() {
 static void test_concurrent_loops() {
     ThreadPool pool(4);
     std::vector<std::int64_t> a(200'000, 0), b(200'000, 0);
-    std::thread t1([&] { ParallelFor(pool, 0, 200'000, [&](std::int64_t i) { a[i] = i; }, 128); });
-    std::thread t2([&] { ParallelFor(pool, 0, 200'000, [&](std::int64_t i) { b[i] = -i; }, 128); });
+    std::thread t1([&] { ParallelFor(pool, 0, 200'000, 128, [&](std::int64_t i) { a[i] = i; }); });
+    std::thread t2([&] { ParallelFor(pool, 0, 200'000, 128, [&](std::int64_t i) { b[i] = -i; }); });
     t1.join();
     t2.join();
     for (std::int64_t i = 0; i < 200'000; ++i) { CHECK(a[i] == i); CHECK(b[i] == -i); }
@@ -98,12 +98,12 @@ static void test_concurrent_loops() {
 static void test_uneven_work() {
     ThreadPool pool(4);
     std::vector<double> out(10'000, 0.0);
-    ParallelFor(pool, 0, 10'000, [&](std::int64_t i) {
+    ParallelFor(pool, 0, 10'000, 8, [&](std::int64_t i) {
         int iters = (i % 1000 == 0) ? 200'000 : 100;   // 10 very expensive indices
         double x = static_cast<double>(i);
         for (int k = 0; k < iters; ++k) x = std::sqrt(x * x + 1.0);
         out[static_cast<std::size_t>(i)] = x;
-    }, 8);
+    });
     for (std::size_t i = 0; i < out.size(); ++i) CHECK(out[i] > static_cast<double>(i));
 }
 
@@ -127,7 +127,7 @@ static void bench() {
     ThreadPool pool;
     for (std::int64_t chunk : {1, 64, 1024}) {
         auto t1 = clock::now();
-        ParallelFor(pool, 0, N, [&](std::int64_t i) { out[i] = heavy(i); }, chunk);
+        ParallelFor(pool, 0, N, chunk, [&](std::int64_t i) { out[i] = heavy(i); });
         double par = std::chrono::duration<double, std::milli>(clock::now() - t1).count();
         std::printf("chunk %5lld:     %8.2f ms   speedup %.2fx  (%zu workers + caller)\n",
                     static_cast<long long>(chunk), par, serial / par, pool.size());

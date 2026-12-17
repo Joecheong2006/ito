@@ -19,6 +19,7 @@ static double heavy(std::int64_t i, int iters) {
 static void BM_Serial(benchmark::State& st) {
     const int iters = int(st.range(0));
     std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());   // the buffer is now visible to an opaque asm block
     for (auto _ : st) {
         for (std::int64_t i = 0; i < kN; ++i) out[i] = heavy(i, iters);
         benchmark::ClobberMemory();
@@ -33,8 +34,9 @@ static void BM_ChunkSweep(benchmark::State& st) {
     const int iters = int(st.range(1));
     ThreadPool pool;                                   // outside the timed loop
     std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());   // the buffer is now visible to an opaque asm block
     for (auto _ : st) {
-        ParallelFor(pool, 0, kN, [&](std::int64_t i) { out[i] = heavy(i, iters); }, chunk);
+        ParallelFor(pool, 0, kN, chunk, [&](std::int64_t i) { out[i] = heavy(i, iters); });
         benchmark::ClobberMemory();
     }
 }
@@ -49,9 +51,9 @@ static void BM_Uneven(benchmark::State& st) {
     ThreadPool pool;
     std::vector<double> out(kN);
     for (auto _ : st) {
-        ParallelFor(pool, 0, kN, [&](std::int64_t i) {
+        ParallelFor(pool, 0, kN, chunk, [&](std::int64_t i) {
             out[i] = heavy(i, i >= kN * 9 / 10 ? 400 : 20);
-        }, chunk);
+        });
         benchmark::ClobberMemory();
     }
 }
@@ -64,7 +66,7 @@ static void BM_Scaling(benchmark::State& st) {
     ThreadPool pool(std::size_t(st.range(0)));
     std::vector<double> out(kN);
     for (auto _ : st) {
-        ParallelFor(pool, 0, kN, [&](std::int64_t i) { out[i] = heavy(i, 100); }, 256);
+        ParallelFor(pool, 0, kN, 256, [&](std::int64_t i) { out[i] = heavy(i, 100); });
         benchmark::ClobberMemory();
     }
 }
@@ -121,3 +123,75 @@ BENCHMARK(BM_PoolSubmit)  ->UseRealTime()->Unit(benchmark::kMicrosecond);
 BENCHMARK(BM_PoolEnqueue) ->UseRealTime()->Unit(benchmark::kMicrosecond);
 
 BENCHMARK_MAIN();
+
+// The exact ParallelFor work loop and lambda, on ONE thread.
+// If this is slow like ParallelFor, the cause is code generation, not threading.
+static void BM_SerialLambda(benchmark::State& st) {
+    const int iters = int(st.range(0));
+    std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());   // the buffer is now visible to an opaque asm block
+    auto f = [&](std::int64_t i) { out[i] = heavy(i, iters); };
+    for (auto _ : st) {
+        std::atomic<std::int64_t> next{0};
+        constexpr std::int64_t chunk = 1024;
+        for (;;) {
+            std::int64_t s = next.fetch_add(chunk);
+            if (s >= kN) break;
+            std::int64_t e = std::min(s + chunk, kN);
+            for (std::int64_t i = s; i < e; ++i) f(i);
+        }
+        benchmark::ClobberMemory();
+    }
+}
+BENCHMARK(BM_SerialLambda)->Arg(2)->Arg(400)->Unit(benchmark::kMillisecond);
+
+// Where does parallel start winning? Serial vs. parallel across work per element.
+static void BM_ItersSerial(benchmark::State& st) {
+    const int iters = int(st.range(0));
+    std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());   // the buffer is now visible to an opaque asm block
+    for (auto _ : st) {
+        for (std::int64_t i = 0; i < kN; ++i) out[i] = heavy(i, iters);
+        benchmark::ClobberMemory();
+    }
+}
+static void BM_ItersParallel(benchmark::State& st) {
+    const int iters = int(st.range(0));
+    ThreadPool pool;
+    std::vector<double> out(kN);
+    for (auto _ : st) {
+        ParallelFor(pool, 0, kN, 1024, [&](std::int64_t i) { out[i] = heavy(i, iters); });
+        benchmark::ClobberMemory();
+    }
+}
+BENCHMARK(BM_ItersSerial)  ->Arg(2)->Arg(5)->Arg(10)->Arg(20)->Arg(50)->Arg(100)->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_ItersParallel)->Arg(2)->Arg(5)->Arg(10)->Arg(20)->Arg(50)->Arg(100)->UseRealTime()->Unit(benchmark::kMillisecond);
+
+// New per-index ParallelFor (now a wrapper around the range version)
+static void BM_ParallelForIndex(benchmark::State& st) {
+    const int iters = int(st.range(0));
+    ThreadPool pool;
+    std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());
+    for (auto _ : st) {
+        ParallelFor(pool, 0, kN, 1024, [&](std::int64_t i) { out[i] = heavy(i, iters); });
+        benchmark::ClobberMemory();
+    }
+}
+
+// Range version: the callback writes its own inner loop
+static void BM_ParallelForRange(benchmark::State& st) {
+    const int iters = int(st.range(0));
+    ThreadPool pool;
+    std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());
+    for (auto _ : st) {
+        ParallelForRange(pool, 0, kN, 1024, [&](std::int64_t lo, std::int64_t hi) {
+            for (std::int64_t i = lo; i < hi; ++i) out[i] = heavy(i, iters);
+        });
+        benchmark::ClobberMemory();
+    }
+}
+
+BENCHMARK(BM_ParallelForIndex)->Arg(2)->Arg(10)->Arg(100)->UseRealTime()->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_ParallelForRange)->Arg(2)->Arg(10)->Arg(100)->UseRealTime()->Unit(benchmark::kMillisecond);
