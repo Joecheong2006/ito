@@ -15,3 +15,6 @@ vcpkg-configuration.json
 
 # Config files
 compile_commands.json
+
+# Bench results
+results
