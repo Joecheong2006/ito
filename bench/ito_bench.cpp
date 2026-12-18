@@ -131,8 +131,6 @@ BENCHMARK(BM_Async)       ->UseRealTime()->Unit(benchmark::kMicrosecond);
 BENCHMARK(BM_PoolSubmit)  ->UseRealTime()->Unit(benchmark::kMicrosecond);
 BENCHMARK(BM_PoolEnqueue) ->UseRealTime()->Unit(benchmark::kMicrosecond);
 
-BENCHMARK_MAIN();
-
 // The exact ParallelFor work loop and lambda, on ONE thread.
 // If this is slow like ParallelFor, the cause is code generation, not threading.
 static void BM_SerialLambda(benchmark::State& st) {
@@ -204,3 +202,50 @@ static void BM_ParallelForRange(benchmark::State& st) {
 
 BENCHMARK(BM_ParallelForIndex)->Arg(2)->Arg(10)->Arg(100)->UseRealTime()->Unit(benchmark::kMillisecond);
 BENCHMARK(BM_ParallelForRange)->Arg(2)->Arg(10)->Arg(100)->UseRealTime()->Unit(benchmark::kMillisecond);
+
+#include <thread>
+#include <string>
+#include <cstdio>
+
+#ifndef ITO_BUILD_TYPE
+#define ITO_BUILD_TYPE "Unkown"
+#endif
+
+#ifndef ITO_COMPILER
+#define ITO_COMPILER "Unkown"
+#endif
+
+int main(int argc, char **argv) {
+    benchmark::Initialize(&argc, argv);
+    if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
+        return 1;
+    }
+
+    benchmark::AddCustomContext("ito_build_type", ITO_BUILD_TYPE);
+    benchmark::AddCustomContext("ito_compiler", ITO_COMPILER);
+
+#ifdef NDEBUG
+    benchmark::AddCustomContext("ito_assert", "off");
+#else
+    benchmark::AddCustomContext("ito_assert", "on");
+#endif
+
+#if defined(__OPTIMIZE__)
+    benchmark::AddCustomContext("ito_optimized", "yes");
+#elif defined(__GUNC__) || defined(__clangd__)
+    benchmark::AddCustomContext("ito_optimized", "no");
+#endif
+
+    benchmark::AddCustomContext("ito_pool_size",
+            std::to_string(ito::ThreadPool().size()));
+
+    if (std::strcmp(ITO_BUILD_TYPE, "Release") != 0) {
+        std::fprintf(stderr, "*** WARNING: ito_bench build as %s, not Release ***\n",
+                ITO_BUILD_TYPE);
+    }
+
+    benchmark::RunSpecifiedBenchmarks();
+    benchmark::Shutdown();
+
+    return 0;
+}
