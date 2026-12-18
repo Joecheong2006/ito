@@ -8,8 +8,8 @@
 #include <cstring>
 #include <thread>
 #include <vector>
-#include "ParallelFor.h"
-#include "ThreadPool.h"
+#include <ito/ParallelFor.h>
+#include <ito/ThreadPool.h>
 
 using namespace ito;
 

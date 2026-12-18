@@ -5,8 +5,8 @@
 #include <cstdlib>
 #include <thread>
 #include <vector>
-#include <Latch.h>
-#include <ThreadPool.h>
+#include <ito/Latch.h>
+#include <ito/ThreadPool.h>
 
 using namespace ito;
 using namespace std::chrono_literals;

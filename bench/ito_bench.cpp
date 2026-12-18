@@ -3,8 +3,8 @@
 #include <future>
 #include <thread>
 #include <vector>
-#include <ThreadPool.h>
-#include <ParallelFor.h>
+#include <ito/ThreadPool.h>
+#include <ito/ParallelFor.h>
 
 using namespace ito;
 constexpr std::int64_t kN = 1 << 20;   // about 1M indices

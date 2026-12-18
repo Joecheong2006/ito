@@ -2,8 +2,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
-#include <ParallelFor2D.h>
-#include <ThreadPool.h>
+#include <ito/ParallelFor2D.h>
+#include <ito/ThreadPool.h>
 
 using namespace ito;
 
