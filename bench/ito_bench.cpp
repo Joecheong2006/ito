@@ -44,12 +44,17 @@ BENCHMARK(BM_ChunkSweep)
     ->ArgsProduct({{1, 4, 16, 64, 256, 1024, 4096, 65536}, {2, 400}})
     ->UseRealTime()->Unit(benchmark::kMillisecond);
 
-// ---- Experiment B: uneven work (the imbalance side) ----
-// The last 10% of indices cost 20x. A chunk of about N/9 is effectively a static split.
+// Arg 0 = static split: exactly one chunk per participating thread (workers + caller).
+// Any other Arg = dynamic scheduling with that chunk size.
 static void BM_Uneven(benchmark::State& st) {
-    const std::int64_t chunk = st.range(0);
     ThreadPool pool;
+    const std::int64_t T = std::int64_t(pool.size()) + 1;
+    const bool isStatic = (st.range(0) == 0);
+    const std::int64_t chunk = isStatic ? (kN + T - 1) / T : st.range(0);
+    st.SetLabel(isStatic ? "static, chunk=" + std::to_string(chunk) : "dynamic");
+
     std::vector<double> out(kN);
+    benchmark::DoNotOptimize(out.data());
     for (auto _ : st) {
         ParallelFor(pool, 0, kN, chunk, [&](std::int64_t i) {
             out[i] = heavy(i, i >= kN * 9 / 10 ? 400 : 20);
@@ -57,9 +62,7 @@ static void BM_Uneven(benchmark::State& st) {
         benchmark::ClobberMemory();
     }
 }
-BENCHMARK(BM_Uneven)
-    ->Arg(64)->Arg(1024)->Arg((kN + 8) / 9)            // dynamic vs. static split
-    ->UseRealTime()->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_Uneven)->Arg(64)->Arg(1024)->Arg(0)->UseRealTime()->Unit(benchmark::kMillisecond);
 
 // ---- Experiment C: thread-count scaling (also answers 7 vs. 8 workers) ----
 static void BM_Scaling(benchmark::State& st) {
@@ -70,7 +73,13 @@ static void BM_Scaling(benchmark::State& st) {
         benchmark::ClobberMemory();
     }
 }
-BENCHMARK(BM_Scaling)->DenseRange(1, 16, 1)->UseRealTime()->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_Scaling)
+    ->Apply([](benchmark::Benchmark* b) {
+        const int hw = int(std::max(1u, std::thread::hardware_concurrency()));
+        for (int n = 1; n <= hw; ++n) b->Arg(n);   // every size up to the thread count
+        b->Arg(hw + hw / 2)->Arg(2 * hw);          // plus two oversubscribed points
+    })
+    ->UseRealTime()->Unit(benchmark::kMillisecond);
 
 // ---- Experiment D: why a pool? 1,000 small jobs, four ways ----
 constexpr int kJobs = 1000;
