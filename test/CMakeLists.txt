@@ -1,6 +1,17 @@
+if(NOT MSVC AND (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+    target_compile_options(itolib PRIVATE -fsanitize=thread -g)
+    target_link_options(itolib PRIVATE -fsanitize=thread)
+endif()
+
 add_library(test_common INTERFACE)
-target_compile_options(test_common INTERFACE -Wall -Wextra -Wpedantic -g)
-target_link_options(test_common INTERFACE -fsanitize=thread)
+target_compile_options(test_common INTERFACE
+    $<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive->
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -g>
+)
+
+if(NOT MSVC AND (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+    target_link_options(test_common INTERFACE -fsanitize=thread)
+endif()
 target_link_libraries(test_common INTERFACE itolib)
 
 add_executable(test_stage2 test_stage2.cpp)

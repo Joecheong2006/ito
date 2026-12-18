@@ -66,7 +66,7 @@
             "displayName": "Tests Config",
             "inherits": "base-bin",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
                 "BUILD_TESTING": "ON"
             }
         },
@@ -76,7 +76,7 @@
             "inherits": "base-bin",
             "cacheVariables": {
                 "BUILD_BENCH": "ON",
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_BUILD_TYPE": "Release",
                 "CMAKE_CXX_STANDARD": "17"
             }
         }
@@ -110,6 +110,7 @@
             "name": "bench",
             "displayName": "Build Benchmarks",
             "configurePreset": "bench",
+            "configuration": "Release",
             "targets": ["ito_bench"]
         }
     ],
@@ -118,6 +119,7 @@
             "name": "tests",
             "displayName": "Run All Tests",
             "configurePreset": "tests",
+            "configuration": "Debug",
             "output": {
               "outputOnFailure": true
             },
