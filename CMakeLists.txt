@@ -14,14 +14,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_TESTING "Build the test suite" OFF)
 option(BUILD_BENCH "Build the benchmark suite" OFF)
 
-include(CTest)
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+endif()
 
 add_subdirectory(src)
 
-if(BUILD_TESTING)
+if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     add_subdirectory(test)
 endif()
 
-if(BUILD_BENCH)
+if(PROJECT_IS_TOP_LEVEL AND BUILD_BENCH)
     add_subdirectory(bench)
 endif()
